@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Floating Archive Map</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #f7f7f2;
+      font-family: "Times New Roman", Times, serif;
+      color: #111;
+    }
+
+    body {
+      cursor: grab;
+    }
+
+    body.dragging {
+      cursor: grabbing;
+    }
+
+    .viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      touch-action: none;
+    }
+
+    .world {
+      position: absolute;
+      width: 4000px;
+      height: 2600px;
+      left: 0;
+      top: 0;
+      background-image:
+        linear-gradient(rgba(0,0,0,0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0,0,0,0.035) 1px, transparent 1px);
+      background-size: 80px 80px;
+      background-position: center;
+      will-change: transform;
+    }
+
+    .label {
+      position: absolute;
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      color: rgba(0,0,0,0.45);
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .photo {
+      position: absolute;
+      background: #fff;
+      padding: 10px;
+      box-shadow: 0 8px 30px rgba(0,0,0,0.10);
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      user-select: none;
+    }
+
+    .photo:hover {
+      transform: scale(1.02) rotate(var(--rotate, 0deg));
+      box-shadow: 0 12px 38px rgba(0,0,0,0.16);
+    }
+
+    .photo img {
+      display: block;
+      width: 100%;
+      height: auto;
+      pointer-events: none;
+    }
+
+    .caption {
+      margin-top: 8px;
+      font-size: 12px;
+      line-height: 1.3;
+      color: #222;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .top-ui {
+      position: fixed;
+      top: 18px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      z-index: 1000;
+      pointer-events: none;
+    }
+
+    .site-title,
+    .site-info {
+      font-size: 14px;
+      line-height: 1.4;
+      color: rgba(0,0,0,0.75);
+      background: rgba(247,247,242,0.72);
+      backdrop-filter: blur(6px);
+      padding: 4px 6px;
+    }
+
+    .hint {
+      position: fixed;
+      bottom: 18px;
+      left: 20px;
+      z-index: 1000;
+      font-size: 13px;
+      color: rgba(0,0,0,0.55);
+      background: rgba(247,247,242,0.72);
+      backdrop-filter: blur(6px);
+      padding: 4px 6px;
+      pointer-events: none;
+    }
+
+    .modal {
+      position: fixed;
+      inset: 0;
+      background: rgba(245,245,240,0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 2000;
+      padding: 40px;
+    }
+
+    .modal.open {
+      display: flex;
+    }
+
+    .modal-content {
+      max-width: min(1100px, 92vw);
+      max-height: 90vh;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 14px;
+      justify-items: center;
+    }
+
+    .modal-image-wrap {
+      max-width: 100%;
+      max-height: 78vh;
+      overflow: hidden;
+      box-shadow: 0 16px 50px rgba(0,0,0,0.12);
+      background: white;
+      padding: 14px;
+    }
+
+    .modal-image {
+      display: block;
+      max-width: 100%;
+      max-height: calc(78vh - 28px);
+      width: auto;
+      height: auto;
+    }
+
+    .modal-text {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      align-items: flex-start;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #222;
+    }
+
+    .modal-meta {
+      flex: 1;
+    }
+
+    .modal-close {
+      border: none;
+      background: transparent;
+      font: inherit;
+      color: #111;
+      cursor: pointer;
+      padding: 0;
+    }
+
+    .modal-close:hover {
+      opacity: 0.5;
+    }
+
+    @media (max-width: 700px) {
+      .world {
+        width: 3200px;
+        height: 2200px;
+      }
+
+      .photo {
+        padding: 8px;
+      }
+
+      .caption,
+      .site-title,
+      .site-info,
+      .hint,
+      .modal-text {
+        font-size: 12px;
+      }
+
+      .modal {
+        padding: 18px;
+      }
+
+      .modal-text {
+        flex-direction: column;
+        gap: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="top-ui">
+    <div class="site-title">Nam Minkyeong Archive Map</div>
+    <div class="site-info">drag / scroll to navigate · click image to view</div>
+  </div>
+
+  <div class="hint">explore the field like a map</div>
+
+  <div class="viewport" id="viewport">
+    <div class="world" id="world">
+      <div class="label" style="left: 280px; top: 180px;">north field</div>
+      <div class="label" style="left: 1820px; top: 340px;">memory zone</div>
+      <div class="label" style="left: 3180px; top: 700px;">fragment</div>
+      <div class="label" style="left: 820px; top: 1850px;">edge of image</div>
+      <div class="label" style="left: 2700px; top: 2130px;">south archive</div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal">
+    <div class="modal-content">
+      <div class="modal-image-wrap">
+        <img class="modal-image" id="modalImage" src="" alt="">
+      </div>
+      <div class="modal-text">
+        <div class="modal-meta" id="modalMeta"></div>
+        <button class="modal-close" id="modalClose">close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const world = document.getElementById("world");
+    const viewport = document.getElementById("viewport");
+    const modal = document.getElementById("modal");
+    const modalImage = document.getElementById("modalImage");
+    const modalMeta = document.getElementById("modalMeta");
+    const modalClose = document.getElementById("modalClose");
+
+    const images = [
+      { src: "https://picsum.photos/id/1015/700/900", title: "image 01", note: "floating fragment / field note" },
+      { src: "https://picsum.photos/id/1025/700/900", title: "image 02", note: "floating fragment / field note" },
+      { src: "https://picsum.photos/id/1035/700/900", title: "image 03", note: "floating fragment / field note" },
+      { src: "https://picsum.photos/id/1041/700/900", title: "image 04", note: "floating fragment / field note" },
+      { src: "https://picsum.photos/id/1050/700/900", title: "image 05", note: "floating fragment / field note" },
+      { src: "https://picsum.photos/id/1060/700/900", title: "image 06", note: "floating fragment / field note" },
+      { src: "https://picsum.photos/id/1074/700/900", title: "image 07", note: "floating fragment / field note" },
+      { src: "https://picsum.photos/id/1084/700/900", title: "image 08", note: "floating fragment / field note" },
+      { src: "https://picsum.photos/id/1080/700/900", title: "image 09", note: "floating fragment / field note" },
+      { src: "https://picsum.photos/id/109/700/900", title: "image 10", note: "floating fragment / field note" },
+      { src: "https://picsum.photos/id/110/700/900", title: "image 11", note: "floating fragment / field note" },
+      { src: "https://picsum.photos/id/111/700/900", title: "image 12", note: "floating fragment / field note" }
+    ];
+
+    const positions = [
+      { x: 220, y: 320, w: 220, r: -4 },
+      { x: 740, y: 180, w: 180, r: 3 },
+      { x: 1240, y: 420, w: 240, r: -2 },
+      { x: 1660, y: 220, w: 210, r: 5 },
+      { x: 2140, y: 520, w: 190, r: -6 },
+      { x: 2620, y: 280, w: 250, r: 2 },
+      { x: 3100, y: 440, w: 200, r: -3 },
+      { x: 540, y: 1120, w: 260, r: 4 },
+      { x: 1180, y: 1320, w: 190, r: -5 },
+      { x: 1800, y: 1100, w: 240, r: 1 },
+      { x: 2460, y: 1460, w: 220, r: -2 },
+      { x: 3050, y: 1280, w: 170, r: 6 }
+    ];
+
+    images.forEach((item, index) => {
+      const p = positions[index % positions.length];
+
+      const el = document.createElement("div");
+      el.className = "photo";
+      el.style.left = p.x + "px";
+      el.style.top = p.y + "px";
+      el.style.width = p.w + "px";
+      el.style.zIndex = index + 1;
+      el.style.setProperty("--rotate", `${p.r}deg`);
+      el.style.transform = `rotate(${p.r}deg)`;
+
+      el.innerHTML = `
+        <img src="${item.src}" alt="${item.title}">
+        <div class="caption">${item.title}</div>
+      `;
+
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        modalImage.src = item.src;
+        modalImage.alt = item.title;
+        modalMeta.textContent = `${item.title} — ${item.note}`;
+        modal.classList.add("open");
+      });
+
+      world.appendChild(el);
+    });
+
+    let isPanning = false;
+    let startX = 0;
+    let startY = 0;
+    let currentX = -1200;
+    let currentY = -700;
+
+    const worldWidth = 4000;
+    const worldHeight = 2600;
+
+    function clamp(value, min, max) {
+      return Math.min(Math.max(value, min), max);
+    }
+
+    function getBounds() {
+      const minX = viewport.clientWidth - worldWidth;
+      const minY = viewport.clientHeight - worldHeight;
+      const maxX = 0;
+      const maxY = 0;
+      return { minX, minY, maxX, maxY };
+    }
+
+    function setWorldTransform(x, y) {
+      const bounds = getBounds();
+      currentX = clamp(x, bounds.minX, bounds.maxX);
+      currentY = clamp(y, bounds.minY, bounds.maxY);
+      world.style.transform = `translate(${currentX}px, ${currentY}px)`;
+    }
+
+    viewport.addEventListener("mousedown", (e) => {
+      if (e.target.closest(".photo")) return;
+      if (modal.classList.contains("open")) return;
+
+      isPanning = true;
+      document.body.classList.add("dragging");
+      startX = e.clientX - currentX;
+      startY = e.clientY - currentY;
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (!isPanning) return;
+      setWorldTransform(e.clientX - startX, e.clientY - startY);
+    });
+
+    window.addEventListener("mouseup", () => {
+      isPanning = false;
+      document.body.classList.remove("dragging");
+    });
+
+    viewport.addEventListener("wheel", (e) => {
+      if (modal.classList.contains("open")) return;
+      e.preventDefault();
+
+      const speed = 1;
+      setWorldTransform(
+        currentX - e.deltaX * speed,
+        currentY - e.deltaY * speed
+      );
+    }, { passive: false });
+
+    modalClose.addEventListener("click", () => {
+      modal.classList.remove("open");
+    });
+
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) {
+        modal.classList.remove("open");
+      }
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        modal.classList.remove("open");
+      }
+
+      const step = 80;
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setWorldTransform(currentX, currentY - step);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setWorldTransform(currentX, currentY + step);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setWorldTransform(currentX + step, currentY);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setWorldTransform(currentX - step, currentY);
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      setWorldTransform(currentX, currentY);
+    });
+
+    setWorldTransform(currentX, currentY);
+  </script>
+</body>
+</html>
